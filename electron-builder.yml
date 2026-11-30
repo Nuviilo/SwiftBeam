@@ -1,0 +1,27 @@
+appId: com.swiftbeam.desktop
+productName: SwiftBeam
+copyright: Copyright © 2026 SwiftBeam
+directories:
+  output: release
+asar: true
+npmRebuild: false
+files:
+  - dist/**/*
+  - dist-server/**/*
+  - electron/**/*
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
