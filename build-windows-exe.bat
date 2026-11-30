@@ -22,16 +22,20 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo [1/5] Installing project dependencies...
-call npm install
+call npm install --no-audit --no-fund
 if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] npm install failed.
-    pause
-    exit /b 1
+    echo [WARN] Retrying npm install with --legacy-peer-deps...
+    call npm install --legacy-peer-deps --no-audit --no-fund
+    if %ERRORLEVEL% NEQ 0 (
+        echo [ERROR] npm install failed.
+        pause
+        exit /b 1
+    )
 )
 
 if not exist "node_modules\electron" (
     echo [2/5] Installing Electron and electron-builder for Windows packaging...
-    call npm install --no-save electron electron-builder
+    call npm install --no-save --legacy-peer-deps --no-audit --no-fund electron electron-builder
     if %ERRORLEVEL% NEQ 0 (
         echo [ERROR] Failed to install Electron / electron-builder.
         pause
@@ -40,7 +44,7 @@ if not exist "node_modules\electron" (
 ) else (
     if not exist "node_modules\electron-builder" (
         echo [2/5] Installing electron-builder...
-        call npm install --no-save electron-builder
+        call npm install --no-save --legacy-peer-deps --no-audit --no-fund electron-builder
         if %ERRORLEVEL% NEQ 0 (
             echo [ERROR] Failed to install electron-builder.
             pause

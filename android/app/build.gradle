@@ -11,7 +11,7 @@ def npmExecutable = Os.isFamily(Os.FAMILY_WINDOWS) ? 'npm.cmd' : 'npm'
 tasks.register('installWebDependencies', Exec) {
     workingDir webRootDir
     onlyIf { !file("${webRootDir}/node_modules").exists() }
-    commandLine npmExecutable, 'install'
+    commandLine npmExecutable, 'install', '--no-audit', '--no-fund'
 }
 
 tasks.register('buildWebBundle', Exec) {
