@@ -27380,7 +27380,7 @@ function sanitizeFileName(name) {
 }
 async function startServer(options) {
   const port = options?.port ?? Number(process.env.PORT || 3e3);
-  const rootDir = getWorkspaceRoot();
+  const rootDir = options?.rootDir || getWorkspaceRoot();
   const transferRoot = options?.storageDir || process.env.SWIFTBEAM_STORAGE_DIR || import_path.default.join(import_os.default.tmpdir(), "swiftbeam-transfers");
   import_fs.default.mkdirSync(transferRoot, { recursive: true });
   const app = (0, import_express.default)();

@@ -8,14 +8,15 @@ let mainWindow = null;
 let serverHandle = null;
 
 async function bootServer() {
-  const serverModulePath = path.join(__dirname, '..', 'dist-server', 'server.cjs');
+  const appRoot = path.join(__dirname, '..');
+  const serverModulePath = path.join(appRoot, 'dist-server', 'server.cjs');
   const { startServer } = require(serverModulePath);
 
   try {
-    return await startServer({ port: 3000 });
+    return await startServer({ port: 3000, rootDir: appRoot });
   } catch (err) {
     if (err && err.code === 'EADDRINUSE') {
-      return await startServer({ port: 0 });
+      return await startServer({ port: 0, rootDir: appRoot });
     }
     throw err;
   }

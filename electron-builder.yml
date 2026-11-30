@@ -5,14 +5,21 @@ directories:
   output: release
 asar: true
 npmRebuild: false
+buildDependenciesFromSource: false
 files:
   - dist/**/*
   - dist-server/**/*
   - electron/**/*
   - package.json
+  - "!node_modules/**/*"
 extraMetadata:
+  name: swiftbeam
+  version: 1.0.0
+  description: SwiftBeam Wi-Fi File and Large Video Sharing
+  author: SwiftBeam
   main: electron/main.cjs
 win:
+  signAndEditExecutable: false
   target:
     - target: nsis
       arch:

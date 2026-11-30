@@ -74,9 +74,13 @@ function sanitizeFileName(name: string): string {
   return path.basename(name).replace(/[<>:"/\\|?*\x00-\x1F]/g, '_') || 'file.bin';
 }
 
-export async function startServer(options?: { port?: number; storageDir?: string }) {
+export async function startServer(options?: {
+  port?: number;
+  storageDir?: string;
+  rootDir?: string;
+}) {
   const port = options?.port ?? Number(process.env.PORT || 3000);
-  const rootDir = getWorkspaceRoot();
+  const rootDir = options?.rootDir || getWorkspaceRoot();
   const transferRoot =
     options?.storageDir ||
     process.env.SWIFTBEAM_STORAGE_DIR ||
