@@ -16,7 +16,7 @@ extraMetadata:
   name: swiftbeam
   version: 1.0.0
   description: SwiftBeam Wi-Fi File and Large Video Sharing
-  author: SwiftBeam
+  author: SwiftBeam <support@swiftbeam.local>
   main: electron/main.cjs
 win:
   signAndEditExecutable: false
@@ -32,3 +32,17 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+linux:
+  executableName: swiftbeam
+  category: Network
+  maintainer: SwiftBeam <support@swiftbeam.local>
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+    - target: tar.gz
+      arch:
+        - x64
