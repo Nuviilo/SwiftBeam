@@ -33,6 +33,7 @@ async function createWindow() {
     minHeight: 580,
     title: 'SwiftBeam',
     backgroundColor: '#0A0B0E',
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

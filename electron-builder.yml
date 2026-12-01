@@ -3,6 +3,7 @@ productName: SwiftBeam
 copyright: Copyright © 2026 SwiftBeam
 directories:
   output: release
+  buildResources: build
 asar: true
 npmRebuild: false
 buildDependenciesFromSource: false
@@ -10,6 +11,7 @@ files:
   - dist/**/*
   - dist-server/**/*
   - electron/**/*
+  - build/icon.png
   - package.json
   - "!node_modules/**/*"
 extraMetadata:
@@ -19,6 +21,7 @@ extraMetadata:
   author: SwiftBeam <support@swiftbeam.local>
   main: electron/main.cjs
 win:
+  icon: build/icon.ico
   signAndEditExecutable: false
   target:
     - target: nsis
@@ -32,7 +35,10 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
 linux:
+  icon: build/icons
   executableName: swiftbeam
   category: Network
   maintainer: SwiftBeam <support@swiftbeam.local>
