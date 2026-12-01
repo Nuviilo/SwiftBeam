@@ -1,6 +1,13 @@
 node_modules/
-build/
+!/build/
 dist/
+dist-server/
+release/
+.android-sdk/
+.gradle-dist/
+android/.gradle/
+android/local.properties
+android/app/build/
 coverage/
 .DS_Store
 *.log
