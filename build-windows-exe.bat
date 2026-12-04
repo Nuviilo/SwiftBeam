@@ -69,7 +69,17 @@ if "%ELECTRON_VER%"=="" (
 )
 echo Detected Electron v%ELECTRON_VER%
 
-echo [3/6] Building frontend bundle (Vite)...
+echo [3/6] Generating platform icons (build\icon.ico and build\icon.png)...
+if exist "scripts\generate-icons.mjs" (
+    call node "scripts\generate-icons.mjs"
+    if %ERRORLEVEL% NEQ 0 (
+        echo [ERROR] Failed to generate app icons.
+        pause
+        exit /b 1
+    )
+)
+
+echo [4/6] Building frontend bundle (Vite) and local Wi-Fi server...
 call npm run build
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Frontend build failed.
@@ -77,7 +87,6 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
-echo [4/6] Bundling local Wi-Fi server (esbuild)...
 if not exist "dist-server" mkdir "dist-server"
 call npm run build:server
 if %ERRORLEVEL% NEQ 0 (

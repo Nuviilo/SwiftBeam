@@ -39,10 +39,13 @@ if [ -z "$ELECTRON_VER" ]; then
 fi
 echo "Detected Electron v${ELECTRON_VER}"
 
-echo "[3/6] Building frontend bundle (Vite)..."
-npm run build
+echo "[3/6] Generating platform icons..."
+if [ -f "scripts/generate-icons.mjs" ]; then
+  node scripts/generate-icons.mjs
+fi
 
-echo "[4/6] Bundling local Wi-Fi server (esbuild)..."
+echo "[4/6] Building frontend bundle (Vite) and local Wi-Fi server..."
+npm run build
 mkdir -p dist-server
 npm run build:server
 

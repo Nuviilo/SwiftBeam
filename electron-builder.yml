@@ -3,7 +3,6 @@ productName: SwiftBeam
 copyright: Copyright © 2026 SwiftBeam
 directories:
   output: release
-  buildResources: build
 asar: true
 npmRebuild: false
 buildDependenciesFromSource: false
