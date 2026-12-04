@@ -5,7 +5,6 @@ import {
   Download,
   FileText,
   Film,
-  Globe,
   History,
   Info,
   Pencil,
@@ -26,7 +25,6 @@ interface ReceiveViewProps {
   onAcceptOffer: (offer: IncomingTransferOffer) => void;
   onDeclineOffer: (offer: IncomingTransferOffer) => void;
   onDismissReceived: () => void;
-  onOpenReceiveLink: () => void;
   onOpenHistory: () => void;
   onUpdateAlias: (alias: string) => void;
 }
@@ -41,7 +39,6 @@ export const ReceiveView: React.FC<ReceiveViewProps> = ({
   onAcceptOffer,
   onDeclineOffer,
   onDismissReceived,
-  onOpenReceiveLink,
   onOpenHistory,
   onUpdateAlias,
 }) => {
@@ -289,18 +286,6 @@ export const ReceiveView: React.FC<ReceiveViewProps> = ({
             </div>
           </div>
         )}
-
-        {/* Receive via link button */}
-        <div className="mt-10">
-          <button
-            type="button"
-            onClick={onOpenReceiveLink}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white dark:bg-[#13161D] border border-slate-200 dark:border-white/[0.1] hover:border-blue-500/60 dark:hover:border-blue-400/50 text-sm font-medium text-slate-800 dark:text-[#E8ECF4] hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-2.5 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Globe className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            Receive via link
-          </button>
-        </div>
       </div>
 
       {/* Inline Video Preview Modal */}

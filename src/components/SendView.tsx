@@ -10,32 +10,25 @@ import {
   Monitor,
   RefreshCw,
   Send,
-  SlidersHorizontal,
   Smartphone,
   Tablet,
-  Target,
   Type,
   X,
 } from 'lucide-react';
-import type { AppSettings, NetworkInfo, PeerDevice, StagedItem } from '../types';
+import type { PeerDevice, StagedItem } from '../types';
 import { filesToStagedItems, formatBytes, formatDuration } from '../lib/device';
 
 interface SendViewProps {
-  settings: AppSettings;
   peers: PeerDevice[];
   favorites: string[];
   stagedItems: StagedItem[];
   wsConnected: boolean;
-  networkInfo: NetworkInfo | null;
   onAddStagedItems: (items: StagedItem[]) => void;
   onRemoveStagedItem: (id: string) => void;
   onClearStaged: () => void;
   onSendToPeer: (peer: PeerDevice) => void;
   onToggleFavorite: (peerId: string) => void;
   onScanNow: () => void;
-  onOpenManualPair: () => void;
-  onOpenReceiveLink: () => void;
-  onUpdateSpeedSettings: (chunkSizeMb: 2 | 4 | 8 | 16, parallelStreams: 1 | 2 | 4 | 6) => void;
 }
 
 function DeviceIcon({ type }: { type: PeerDevice['deviceType'] }) {
@@ -54,21 +47,16 @@ function DeviceIcon({ type }: { type: PeerDevice['deviceType'] }) {
 }
 
 export const SendView: React.FC<SendViewProps> = ({
-  settings,
   peers,
   favorites,
   stagedItems,
   wsConnected,
-  networkInfo,
   onAddStagedItems,
   onRemoveStagedItem,
   onClearStaged,
   onSendToPeer,
   onToggleFavorite,
   onScanNow,
-  onOpenManualPair,
-  onOpenReceiveLink,
-  onUpdateSpeedSettings,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -78,8 +66,6 @@ export const SendView: React.FC<SendViewProps> = ({
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [textModalOpen, setTextModalOpen] = useState(false);
   const [textDraft, setTextDraft] = useState('');
-  const [speedPopoverOpen, setSpeedPopoverOpen] = useState(false);
-  const [troubleshootOpen, setTroubleshootOpen] = useState(false);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
 
   const totalStagedBytes = stagedItems.reduce((sum, i) => sum + i.size, 0);
@@ -364,15 +350,6 @@ export const SendView: React.FC<SendViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={onOpenManualPair}
-                aria-label="Pair by IP or Room"
-                title="Pair by IP or Room"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 dark:text-[#9CA5B4] dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.06] transition-colors"
-              >
-                <Target className="w-4.5 h-4.5" />
-              </button>
-              <button
-                type="button"
                 onClick={() => setFavoritesOnly((prev) => !prev)}
                 aria-label="Filter favorite devices"
                 title="Filter favorite devices"
@@ -384,81 +361,8 @@ export const SendView: React.FC<SendViewProps> = ({
               >
                 <Heart className="w-4.5 h-4.5" fill={favoritesOnly ? 'currentColor' : 'none'} />
               </button>
-              <button
-                type="button"
-                onClick={() => setSpeedPopoverOpen((prev) => !prev)}
-                aria-label="Video speed optimization settings"
-                title="Video speed optimization settings"
-                className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-colors ${
-                  speedPopoverOpen
-                    ? 'bg-blue-600/12 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-[#9CA5B4] dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.06]'
-                }`}
-              >
-                <SlidersHorizontal className="w-4.5 h-4.5" />
-              </button>
             </div>
           </div>
-
-          {/* Quick Video Transfer Speed Popover */}
-          {speedPopoverOpen && (
-            <div className="absolute left-0 top-12 z-30 w-80 rounded-2xl bg-white dark:bg-[#161922] border border-slate-200 dark:border-white/[0.09] p-4 shadow-2xl">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Large Video Optimization
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSpeedPopoverOpen(false)}
-                  aria-label="Close speed settings"
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-3 text-xs">
-                <div>
-                  <div className="text-slate-500 dark:text-[#8E96A3] mb-1.5">Chunk Size</div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {([2, 4, 8, 16] as const).map((mb) => (
-                      <button
-                        key={mb}
-                        type="button"
-                        onClick={() => onUpdateSpeedSettings(mb, settings.parallelStreams)}
-                        className={`py-1.5 rounded-lg font-mono transition-colors ${
-                          settings.chunkSizeMb === mb
-                            ? 'bg-blue-600 text-white font-semibold'
-                            : 'bg-slate-100 dark:bg-[#0D0F14] text-slate-700 dark:text-[#B4BCC9]'
-                        }`}
-                      >
-                        {mb} MB
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500 dark:text-[#8E96A3] mb-1.5">Parallel Streams</div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {([1, 2, 4, 6] as const).map((streams) => (
-                      <button
-                        key={streams}
-                        type="button"
-                        onClick={() => onUpdateSpeedSettings(settings.chunkSizeMb, streams)}
-                        className={`py-1.5 rounded-lg font-mono transition-colors ${
-                          settings.parallelStreams === streams
-                            ? 'bg-blue-600 text-white font-semibold'
-                            : 'bg-slate-100 dark:bg-[#0D0F14] text-slate-700 dark:text-[#B4BCC9]'
-                        }`}
-                      >
-                        {streams}x
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Device List */}
@@ -537,32 +441,18 @@ export const SendView: React.FC<SendViewProps> = ({
                     : 'Connecting to local discovery service...'}
               </div>
               <p className="text-xs text-slate-500 dark:text-[#8E96A3] mt-1">
-                Devices on the same Wi-Fi network or discovery room appear here immediately.
+                Devices running SwiftBeam on the same Wi-Fi network appear here automatically.
               </p>
             </div>
             <button
               type="button"
-              onClick={onOpenReceiveLink}
+              onClick={triggerScan}
               className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 dark:border-white/[0.12] text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-500/8 transition-colors whitespace-nowrap shrink-0"
             >
-              Show QR Connect
+              Scan Again
             </button>
           </div>
         )}
-
-        {/* Footer Troubleshoot section */}
-        <div className="mt-auto pt-8 text-center">
-          <button
-            type="button"
-            onClick={() => setTroubleshootOpen(true)}
-            className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
-          >
-            Troubleshoot
-          </button>
-          <p className="mt-2 text-xs text-slate-500 dark:text-[#8E96A3]">
-            Please ensure that the desired target is also on the same Wi-Fi network.
-          </p>
-        </div>
       </section>
 
       {/* Text Composer Modal */}
@@ -614,63 +504,6 @@ export const SendView: React.FC<SendViewProps> = ({
               </button>
             </div>
           </form>
-        </div>
-      )}
-
-      {/* Troubleshoot Modal */}
-      {troubleshootOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="troubleshoot-title"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#13161D] border border-slate-200 dark:border-white/[0.08] p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 id="troubleshoot-title" className="text-lg font-semibold text-slate-900 dark:text-white">
-                Wi-Fi Discovery Troubleshoot
-              </h2>
-              <button
-                type="button"
-                onClick={() => setTroubleshootOpen(false)}
-                aria-label="Close troubleshoot"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <ul className="space-y-3 text-sm text-slate-600 dark:text-[#B4BCC9] leading-relaxed">
-              <li>
-                1. Confirm both devices are connected to the exact same Wi-Fi SSID (not Guest Wi-Fi
-                or AP-isolated hotspot).
-              </li>
-              <li>
-                2. Discovery Room must match on both devices (currently{' '}
-                <span className="font-mono text-slate-900 dark:text-white">{settings.roomId}</span>
-                ).
-              </li>
-              <li>
-                3. On Windows desktop, allow SwiftBeam through Windows Defender Firewall for Private
-                networks (TCP {networkInfo?.port || 3000} and UDP {networkInfo?.udpPort || 53318}).
-              </li>
-              <li>
-                4. If your router blocks multicast, open <span className="font-medium">Show QR Connect</span>{' '}
-                or use <span className="font-medium">Pair by IP</span> to connect directly.
-              </li>
-            </ul>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setTroubleshootOpen(false);
-                  onOpenReceiveLink();
-                }}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
-              >
-                Open QR Link
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

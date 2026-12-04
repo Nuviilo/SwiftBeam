@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Send, Settings, Wifi } from 'lucide-react';
 import { HistoryDrawer } from './components/HistoryDrawer';
-import { QrCodeModal } from './components/QrCodeModal';
 import { ReceiveView } from './components/ReceiveView';
 import { SendView } from './components/SendView';
 import { SettingsView } from './components/SettingsView';
@@ -52,15 +51,6 @@ export default function App() {
       if (roomParam && roomParam.trim()) {
         initial.roomId = roomParam.trim();
       }
-      const androidBridge = (
-        window as unknown as {
-          SwiftBeamAndroid?: { getDiscoveredHostUrl?: () => string };
-        }
-      ).SwiftBeamAndroid;
-      const discovered = androidBridge?.getDiscoveredHostUrl?.();
-      if (discovered && !initial.customServerUrl) {
-        initial.customServerUrl = discovered;
-      }
     }
     return initial;
   });
@@ -78,7 +68,6 @@ export default function App() {
   const [history, setHistory] = useState<TransferHistoryEntry[]>(() => loadHistory());
 
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [qrModalMode, setQrModalMode] = useState<'receive-link' | 'manual-pair' | null>(null);
 
   const engineRef = useRef<SwiftBeamEngine | null>(null);
   const settingsRef = useRef(settings);
@@ -183,21 +172,6 @@ export default function App() {
 
     engineRef.current = engine;
     engine.connect();
-
-    // Android Kotlin UDP multicast callback support
-    const win = window as unknown as {
-      onAndroidHostDiscovered?: (hostUrl: string) => void;
-    };
-    win.onAndroidHostDiscovered = (hostUrl: string) => {
-      if (!settingsRef.current.customServerUrl && hostUrl) {
-        setSettings((prev) => {
-          const next = { ...prev, customServerUrl: hostUrl };
-          saveSettings(next);
-          engine.updateSettings(next);
-          return next;
-        });
-      }
-    };
 
     return () => {
       engine.destroy();
@@ -346,7 +320,6 @@ export default function App() {
             onAcceptOffer={handleAcceptOffer}
             onDeclineOffer={handleDeclineOffer}
             onDismissReceived={() => setReceivedFiles([])}
-            onOpenReceiveLink={() => setQrModalMode('receive-link')}
             onOpenHistory={() => setHistoryOpen(true)}
             onUpdateAlias={(alias) => updateSettings({ alias })}
           />
@@ -354,23 +327,16 @@ export default function App() {
 
         {activeTab === 'send' && (
           <SendView
-            settings={settings}
             peers={peers}
             favorites={favorites}
             stagedItems={stagedItems}
             wsConnected={wsConnected}
-            networkInfo={networkInfo}
             onAddStagedItems={handleAddStagedItems}
             onRemoveStagedItem={handleRemoveStagedItem}
             onClearStaged={() => setStagedItems([])}
             onSendToPeer={handleSendToPeer}
             onToggleFavorite={handleToggleFavorite}
             onScanNow={() => engineRef.current?.scanNow()}
-            onOpenManualPair={() => setQrModalMode('manual-pair')}
-            onOpenReceiveLink={() => setQrModalMode('receive-link')}
-            onUpdateSpeedSettings={(chunkSizeMb, parallelStreams) =>
-              updateSettings({ chunkSizeMb, parallelStreams })
-            }
           />
         )}
 
@@ -417,18 +383,6 @@ export default function App() {
           engineRef.current?.cancelActiveTransfer();
           setActiveTransfer(null);
         }}
-      />
-
-      <QrCodeModal
-        isOpen={qrModalMode !== null}
-        mode={qrModalMode || 'receive-link'}
-        onClose={() => setQrModalMode(null)}
-        roomId={settings.roomId}
-        networkInfo={networkInfo}
-        customServerUrl={settings.customServerUrl}
-        onApplyConnection={(roomId, customServerUrl) =>
-          updateSettings({ roomId, customServerUrl })
-        }
       />
 
       <HistoryDrawer

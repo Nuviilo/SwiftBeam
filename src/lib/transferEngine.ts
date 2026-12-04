@@ -154,6 +154,8 @@ export class SwiftBeamEngine {
     return 'ws://127.0.0.1:3000/ws';
   }
 
+  private customFallbackCount = 0;
+
   private openSocket() {
     if (this.destroyed) return;
     const wsUrl = this.getWsUrl();
@@ -163,6 +165,7 @@ export class SwiftBeamEngine {
       this.ws = ws;
 
       ws.onopen = () => {
+        this.customFallbackCount = 0;
         this.callbacks.onConnectionStateChange(true);
         this.announceSelf();
 
@@ -183,6 +186,19 @@ export class SwiftBeamEngine {
 
       ws.onclose = () => {
         this.callbacks.onConnectionStateChange(false);
+        const hasAndroid =
+          typeof window !== 'undefined' &&
+          Boolean((window as unknown as { SwiftBeamAndroid?: unknown }).SwiftBeamAndroid);
+        if (
+          hasAndroid &&
+          this.settings.customServerUrl &&
+          this.baseServerUrl !== window.location.origin
+        ) {
+          this.customFallbackCount += 1;
+          if (this.customFallbackCount >= 2 && window.location.protocol.startsWith('http')) {
+            this.baseServerUrl = window.location.origin;
+          }
+        }
         if (!this.destroyed) {
           this.reconnectTimer = window.setTimeout(() => this.openSocket(), 1500);
         }
@@ -230,12 +246,26 @@ export class SwiftBeamEngine {
   }
 
   public scanNow() {
+    const androidBridge = (
+      window as unknown as {
+        SwiftBeamAndroid?: { triggerWifiDiscovery?: () => void };
+      }
+    ).SwiftBeamAndroid;
+    androidBridge?.triggerWifiDiscovery?.();
     this.sendWs({ type: 'peer:scan' });
     this.announceSelf();
   }
 
   private getSelfPeerInfo(): PeerDevice {
     const detected = detectOsAndDeviceType();
+    const androidBridge = (
+      window as unknown as {
+        SwiftBeamAndroid?: { getLanIp?: () => string; getLocalPort?: () => number };
+      }
+    ).SwiftBeamAndroid;
+    const androidIp = androidBridge?.getLanIp?.();
+    const lanIps = androidIp && androidIp !== '0.0.0.0' ? [androidIp] : [];
+    const localPort = androidBridge?.getLocalPort?.() || 3000;
     return {
       id: this.peerId,
       alias: this.settings.alias,
@@ -243,8 +273,9 @@ export class SwiftBeamEngine {
       deviceType: this.settings.deviceType || detected.deviceType,
       os: detected.os,
       roomId: this.settings.roomId || 'local-wifi',
-      lanIps: [],
-      port: 3000,
+      lanIps,
+      port: localPort,
+      directUrl: lanIps[0] ? `http://${lanIps[0]}:${localPort}` : undefined,
       source: 'ws',
       lastSeen: Date.now(),
     };
@@ -679,7 +710,13 @@ export class SwiftBeamEngine {
 
   private finalizeHttpReceive(offer: IncomingTransferOffer) {
     if (!this.activeIncoming) return;
-    const base = offer.directBaseUrl || this.baseServerUrl;
+    const base =
+      offer.directBaseUrl && offer.directBaseUrl.startsWith('http')
+        ? this.baseServerUrl.startsWith('http://127.0.0.1') &&
+          offer.sender.source === 'udp-lan'
+          ? this.baseServerUrl
+          : offer.directBaseUrl
+        : this.baseServerUrl;
     const elapsedSec = Math.max(0.05, (Date.now() - this.activeIncoming.startedAt) / 1000);
     const avgSpeed = offer.totalBytes / elapsedSec;
 

@@ -58,9 +58,46 @@ function encodePng(width, height, rgba) {
   ]);
 }
 
-function encodeIco(pngEntries) {
-  // pngEntries: [{ size, buffer }]
-  const count = pngEntries.length;
+function encodeIcoDib(size, rgba) {
+  // Windows ICO DIB entry: 40-byte BITMAPINFOHEADER + bottom-up BGRA XOR mask + 1-bpp AND mask
+  const headerSize = 40;
+  const xorSize = size * size * 4;
+  const andStride = Math.ceil(size / 32) * 4;
+  const andSize = andStride * size;
+  const buf = Buffer.alloc(headerSize + xorSize + andSize);
+
+  buf.writeUInt32LE(headerSize, 0); // biSize
+  buf.writeInt32LE(size, 4); // biWidth
+  buf.writeInt32LE(size * 2, 8); // biHeight (XOR + AND)
+  buf.writeUInt16LE(1, 12); // biPlanes
+  buf.writeUInt16LE(32, 14); // biBitCount
+  buf.writeUInt32LE(0, 16); // biCompression = BI_RGB
+  buf.writeUInt32LE(xorSize + andSize, 20); // biSizeImage
+
+  // Bottom-up BGRA rows + 1-bpp AND transparency mask
+  for (let y = 0; y < size; y++) {
+    const srcY = size - 1 - y;
+    for (let x = 0; x < size; x++) {
+      const srcIdx = (srcY * size + x) * 4;
+      const dstIdx = headerSize + (y * size + x) * 4;
+      buf[dstIdx] = rgba[srcIdx + 2]; // B
+      buf[dstIdx + 1] = rgba[srcIdx + 1]; // G
+      buf[dstIdx + 2] = rgba[srcIdx]; // R
+      buf[dstIdx + 3] = rgba[srcIdx + 3]; // A
+
+      if (rgba[srcIdx + 3] < 128) {
+        const andByte = headerSize + xorSize + y * andStride + (x >> 3);
+        buf[andByte] |= 1 << (7 - (x & 7));
+      }
+    }
+  }
+
+  return buf;
+}
+
+function encodeIco(entries) {
+  // entries: [{ size, buffer }]
+  const count = entries.length;
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0); // reserved
   header.writeUInt16LE(1, 2); // type 1 = ICO
@@ -70,7 +107,7 @@ function encodeIco(pngEntries) {
   const dirEntries = [];
   const dataBuffers = [];
 
-  for (const entry of pngEntries) {
+  for (const entry of entries) {
     const dir = Buffer.alloc(16);
     dir[0] = entry.size >= 256 ? 0 : entry.size;
     dir[1] = entry.size >= 256 ? 0 : entry.size;
@@ -248,7 +285,7 @@ function writePngFile(filePath, size, shape = 'squircle') {
   const rgba = renderLogoRgba(size, shape);
   const png = encodePng(size, size, rgba);
   fs.writeFileSync(filePath, png);
-  return png;
+  return { png, rgba };
 }
 
 // 1. Desktop & Linux icons (build/ + build/icons/)
@@ -257,13 +294,15 @@ writePngFile('build/icon.png', 512, 'squircle');
 const linuxSizes = [16, 32, 48, 64, 128, 256, 512];
 const icoEntries = [];
 for (const size of linuxSizes) {
-  const png = writePngFile(`build/icons/${size}x${size}.png`, size, 'squircle');
-  if (size <= 256) {
+  const { png, rgba } = writePngFile(`build/icons/${size}x${size}.png`, size, 'squircle');
+  if (size < 256) {
+    icoEntries.push({ size, buffer: encodeIcoDib(size, rgba) });
+  } else if (size === 256) {
     icoEntries.push({ size, buffer: png });
   }
 }
 
-// 2. Multi-resolution Windows ICO (16, 32, 48, 64, 128, 256)
+// 2. Multi-resolution Windows ICO (16, 32, 48, 64, 128 DIB + 256 PNG)
 fs.writeFileSync('build/icon.ico', encodeIco(icoEntries));
 
 // 3. Web favicon PNG

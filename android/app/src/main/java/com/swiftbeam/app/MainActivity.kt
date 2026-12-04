@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
-import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.os.Environment
 import android.view.ViewGroup
@@ -14,8 +13,6 @@ import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -26,23 +23,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.webkit.WebViewAssetLoader
-import org.json.JSONObject
-import java.net.DatagramPacket
-import java.net.Inet4Address
-import java.net.InetAddress
-import java.net.MulticastSocket
-import java.net.NetworkInterface
-import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var localServer: LocalNodeServer
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var multicastLock: WifiManager.MulticastLock? = null
-    private val listenerRunning = AtomicBoolean(false)
-    @Volatile
-    private var discoveredHostUrl: String = ""
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -68,12 +54,17 @@ class MainActivity : AppCompatActivity() {
     inner class AndroidBridge {
         @JavascriptInterface
         fun getLanIp(): String {
-            return resolveLocalWifiIp()
+            return localServer.getPrimaryLanIp()
         }
 
         @JavascriptInterface
-        fun getDiscoveredHostUrl(): String {
-            return discoveredHostUrl
+        fun getLocalPort(): Int {
+            return localServer.localPort
+        }
+
+        @JavascriptInterface
+        fun triggerWifiDiscovery() {
+            localServer.triggerDiscoveryNow()
         }
     }
 
@@ -120,9 +111,8 @@ class MainActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
-        val assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
+        localServer = LocalNodeServer(this)
+        val port = localServer.start()
 
         val settings = webView.settings
         settings.javaScriptEnabled = true
@@ -133,15 +123,7 @@ class MainActivity : AppCompatActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
         webView.addJavascriptInterface(AndroidBridge(), "SwiftBeamAndroid")
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView?,
-                request: WebResourceRequest
-            ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
-            }
-        }
+        webView.webViewClient = WebViewClient()
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
@@ -176,79 +158,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        startUdpDiscoveryListener()
-        webView.loadUrl("https://appassets.androidplatform.net/index.html")
-    }
-
-    private fun startUdpDiscoveryListener() {
-        try {
-            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            multicastLock = wifi.createMulticastLock("SwiftBeamMulticast").apply {
-                setReferenceCounted(true)
-                acquire()
-            }
-        } catch (_: Exception) {
-        }
-
-        if (!listenerRunning.compareAndSet(false, true)) return
-
-        Thread {
-            var socket: MulticastSocket? = null
-            try {
-                val group = InetAddress.getByName("239.255.42.99")
-                socket = MulticastSocket(53318).apply {
-                    reuseAddress = true
-                    joinGroup(group)
-                }
-                val buf = ByteArray(4096)
-                while (listenerRunning.get()) {
-                    val packet = DatagramPacket(buf, buf.size)
-                    socket.receive(packet)
-                    val raw = String(packet.data, 0, packet.length, Charsets.UTF_8)
-                    val json = JSONObject(raw)
-                    if (json.optString("magic") == "SWIFTBEAM_V1") {
-                        val lanIp = packet.address?.hostAddress ?: json.optString("lanIp")
-                        val port = json.optInt("port", 3000)
-                        if (lanIp.isNotBlank()) {
-                            val hostUrl = "http://$lanIp:$port"
-                            if (hostUrl != discoveredHostUrl) {
-                                discoveredHostUrl = hostUrl
-                                runOnUiThread {
-                                    webView.evaluateJavascript(
-                                        "window.onAndroidHostDiscovered && window.onAndroidHostDiscovered('${hostUrl}');",
-                                        null
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            } finally {
-                try {
-                    socket?.close()
-                } catch (_: Exception) {
-                }
-            }
-        }.start()
-    }
-
-    private fun resolveLocalWifiIp(): String {
-        try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
-            while (interfaces.hasMoreElements()) {
-                val iface = interfaces.nextElement()
-                val addrs = iface.inetAddresses
-                while (addrs.hasMoreElements()) {
-                    val addr = addrs.nextElement()
-                    if (!addr.isLoopbackAddress && addr is Inet4Address) {
-                        return addr.hostAddress ?: "0.0.0.0"
-                    }
-                }
-            }
-        } catch (_: Exception) {
-        }
-        return "0.0.0.0"
+        webView.loadUrl("http://127.0.0.1:$port/index.html")
     }
 
     @Deprecated("Deprecated in Java")
@@ -262,12 +172,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        listenerRunning.set(false)
-        try {
-            if (multicastLock?.isHeld == true) {
-                multicastLock?.release()
-            }
-        } catch (_: Exception) {
+        if (::localServer.isInitialized) {
+            localServer.stop()
         }
         super.onDestroy()
     }

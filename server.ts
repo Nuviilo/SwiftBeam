@@ -48,18 +48,62 @@ const UDP_MULTICAST_ADDR = '239.255.42.99';
 const UDP_PORT = 53318;
 const TRANSFER_TTL_MS = 30 * 60 * 1000;
 
-function getLanIpv4Addresses(): string[] {
+interface LanInterfaceInfo {
+  name: string;
+  address: string;
+  netmask: string;
+  broadcast: string;
+  score: number;
+}
+
+function computeBroadcastAddress(ip: string, netmask: string): string {
+  const ipParts = ip.split('.').map((n) => Number(n) & 0xff);
+  const maskParts = netmask.split('.').map((n) => Number(n) & 0xff);
+  if (ipParts.length !== 4 || maskParts.length !== 4) {
+    return '255.255.255.255';
+  }
+  return ipParts
+    .map((part, idx) => (part | (~maskParts[idx] & 0xff)) & 0xff)
+    .join('.');
+}
+
+function getLanInterfaces(): LanInterfaceInfo[] {
   const interfaces = os.networkInterfaces();
-  const ips: string[] = [];
-  for (const ifaceList of Object.values(interfaces)) {
+  const results: LanInterfaceInfo[] = [];
+  const virtualPattern =
+    /vethernet|wsl|virtualbox|vbox|vmware|docker|hyper-v|loopback|utun|tun|tap|br-|virbr/i;
+  const physicalPattern = /wi-?fi|wlan|wl|eth|en|ethernet/i;
+
+  for (const [name, ifaceList] of Object.entries(interfaces)) {
     if (!ifaceList) continue;
     for (const iface of ifaceList) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        ips.push(iface.address);
-      }
+      if (iface.family !== 'IPv4' || iface.internal) continue;
+      if (iface.address.startsWith('169.254.')) continue;
+
+      let score = 0;
+      if (iface.address.startsWith('192.168.')) score += 50;
+      else if (iface.address.startsWith('10.')) score += 40;
+      else if (/^172\.(1[6-9]|2\d|3[01])\./.test(iface.address)) score += 15;
+
+      if (physicalPattern.test(name)) score += 30;
+      if (virtualPattern.test(name)) score -= 80;
+
+      results.push({
+        name,
+        address: iface.address,
+        netmask: iface.netmask || '255.255.255.0',
+        broadcast: computeBroadcastAddress(iface.address, iface.netmask || '255.255.255.0'),
+        score,
+      });
     }
   }
-  return ips;
+
+  results.sort((a, b) => b.score - a.score);
+  return results;
+}
+
+function getLanIpv4Addresses(): string[] {
+  return getLanInterfaces().map((iface) => iface.address);
 }
 
 function getWorkspaceRoot(): string {
@@ -158,12 +202,30 @@ export async function startServer(options?: {
     }
   }
 
-  function forwardToPeer(targetId: string, message: Record<string, unknown>) {
+  let actualListenPort = port;
+
+  async function forwardToPeer(targetId: string, message: Record<string, unknown>): Promise<boolean> {
     const target = wsPeers.get(targetId);
     if (target && target.ws && target.ws.readyState === WebSocket.OPEN) {
       target.ws.send(JSON.stringify(message));
       return true;
     }
+
+    const udpTarget = udpLanPeers.get(targetId);
+    if (udpTarget && udpTarget.directUrl) {
+      try {
+        const res = await fetch(`${udpTarget.directUrl}/api/lan-signal`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...message, targetId }),
+          signal: AbortSignal.timeout(4000),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    }
+
     return false;
   }
 
@@ -199,8 +261,12 @@ export async function startServer(options?: {
           os: String(peerData.os || 'Web'),
           roomId: currentRoomId,
           lanIps: Array.isArray(peerData.lanIps) && peerData.lanIps.length > 0 ? peerData.lanIps : lanIps,
-          port,
-          directUrl: peerData.directUrl ? String(peerData.directUrl) : (lanIps[0] ? `http://${lanIps[0]}:${port}` : undefined),
+          port: actualListenPort,
+          directUrl: peerData.directUrl
+            ? String(peerData.directUrl)
+            : lanIps[0]
+              ? `http://${lanIps[0]}:${actualListenPort}`
+              : undefined,
           source: 'ws',
           lastSeen: Date.now(),
           ws,
@@ -212,12 +278,15 @@ export async function startServer(options?: {
           broadcastPeersForRoom(previousRoom);
         }
         broadcastPeersForRoom(currentRoomId);
+        broadcastUdpBeacon();
+        broadcastDiscoverProbe();
         return;
       }
 
       if (type === 'peer:scan') {
         if (currentPeerId) {
           broadcastUdpBeacon();
+          broadcastDiscoverProbe();
           ws.send(
             JSON.stringify({
               type: 'peers:update',
@@ -277,14 +346,13 @@ export async function startServer(options?: {
     });
   });
 
-  // UDP Multicast LAN Discovery (Active on Windows .exe, local Node, and Wi-Fi LAN)
+  // UDP Multicast + Subnet Broadcast LAN Discovery (Works across Windows, Linux, and Android)
   let udpSocket: dgram.Socket | null = null;
   let udpTimer: NodeJS.Timeout | null = null;
 
-  function broadcastUdpBeacon() {
-    if (!udpSocket || !udpDiscoveryActive) return;
-    const lanIps = getLanIpv4Addresses();
-    if (lanIps.length === 0) return;
+  function buildBeaconBuffer(): Buffer | null {
+    const interfaces = getLanInterfaces();
+    if (interfaces.length === 0) return null;
 
     const activeLocalPeers = Array.from(wsPeers.values()).map((p) => ({
       id: p.id,
@@ -295,36 +363,107 @@ export async function startServer(options?: {
       roomId: p.roomId,
     }));
 
-    if (activeLocalPeers.length === 0) return;
-
-    const beacon = Buffer.from(
+    return Buffer.from(
       JSON.stringify({
         magic: 'SWIFTBEAM_V1',
         nodeId: serverNodeId,
-        port,
-        lanIp: lanIps[0],
+        port: actualListenPort,
+        lanIp: interfaces[0].address,
         peers: activeLocalPeers,
       })
     );
+  }
 
-    try {
-      udpSocket.send(beacon, 0, beacon.length, UDP_PORT, UDP_MULTICAST_ADDR);
-    } catch {
-      // Ignore transient network interface errors
+  function sendPacketToAllLanTargets(packet: Buffer) {
+    if (!udpSocket || !udpDiscoveryActive) return;
+    const targets = new Set<string>([UDP_MULTICAST_ADDR, '255.255.255.255']);
+    for (const iface of getLanInterfaces()) {
+      targets.add(iface.broadcast);
     }
+    for (const target of targets) {
+      try {
+        udpSocket.send(packet, 0, packet.length, UDP_PORT, target);
+      } catch {
+        // Ignore transient per-interface send errors
+      }
+    }
+  }
+
+  function broadcastUdpBeacon() {
+    const beacon = buildBeaconBuffer();
+    if (!beacon) return;
+    sendPacketToAllLanTargets(beacon);
+  }
+
+  function broadcastDiscoverProbe() {
+    const probe = Buffer.from(
+      JSON.stringify({
+        magic: 'SWIFTBEAM_DISCOVER',
+        nodeId: serverNodeId,
+        port: actualListenPort,
+      })
+    );
+    sendPacketToAllLanTargets(probe);
   }
 
   try {
     udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
 
-    udpSocket.on('error', () => {
-      udpDiscoveryActive = false;
+    let boundDone = false;
+    udpSocket.on('error', (err: NodeJS.ErrnoException) => {
+      if (!boundDone && (err.code === 'EADDRINUSE' || err.code === 'EACCES')) {
+        boundDone = true;
+        try {
+          udpSocket?.bind(0);
+        } catch {
+          // ignore
+        }
+      }
+    });
+
+    udpSocket.on('listening', () => {
+      boundDone = true;
+      try {
+        udpSocket?.setBroadcast(true);
+        udpSocket?.setMulticastTTL(64);
+        for (const iface of getLanInterfaces()) {
+          try {
+            udpSocket?.addMembership(UDP_MULTICAST_ADDR, iface.address);
+          } catch {
+            // Some virtual adapters do not support multicast
+          }
+        }
+        try {
+          udpSocket?.addMembership(UDP_MULTICAST_ADDR);
+        } catch {
+          // Ignore if already joined
+        }
+        udpDiscoveryActive = true;
+        broadcastUdpBeacon();
+        broadcastDiscoverProbe();
+      } catch {
+        udpDiscoveryActive = false;
+      }
     });
 
     udpSocket.on('message', (msgBuffer, rinfo) => {
       try {
         const data = JSON.parse(msgBuffer.toString());
-        if (data.magic !== 'SWIFTBEAM_V1' || data.nodeId === serverNodeId) return;
+        if (data.nodeId === serverNodeId) return;
+
+        if (data.magic === 'SWIFTBEAM_DISCOVER') {
+          const reply = buildBeaconBuffer();
+          if (reply && udpSocket) {
+            try {
+              udpSocket.send(reply, 0, reply.length, rinfo.port || UDP_PORT, rinfo.address);
+            } catch {
+              // ignore
+            }
+          }
+          return;
+        }
+
+        if (data.magic !== 'SWIFTBEAM_V1') return;
         const remoteIp = rinfo.address || data.lanIp;
         const remotePort = Number(data.port || 3000);
         const peers = Array.isArray(data.peers) ? data.peers : [];
@@ -353,31 +492,29 @@ export async function startServer(options?: {
           broadcastPeersForRoom(room);
         }
       } catch {
-        // Ignore malformed multicast packets
+        // Ignore malformed packets
       }
     });
 
-    udpSocket.bind(UDP_PORT, () => {
-      try {
-        udpSocket?.setBroadcast(true);
-        udpSocket?.setMulticastTTL(64);
-        udpSocket?.addMembership(UDP_MULTICAST_ADDR);
-        udpDiscoveryActive = true;
-      } catch {
-        udpDiscoveryActive = false;
-      }
-    });
+    udpSocket.bind(UDP_PORT);
 
-    udpTimer = setInterval(broadcastUdpBeacon, 1500);
+    let beaconTick = 0;
+    udpTimer = setInterval(() => {
+      beaconTick += 1;
+      broadcastUdpBeacon();
+      if (udpLanPeers.size === 0 || beaconTick % 3 === 0) {
+        broadcastDiscoverProbe();
+      }
+    }, 1200);
   } catch {
     udpDiscoveryActive = false;
   }
 
-  // Network info endpoint for Receive via link / QR pairing / Troubleshooting
+  // Network info endpoint for nearby device discovery
   app.get('/api/network-info', (_req, res) => {
     res.json({
       lanIps: getLanIpv4Addresses(),
-      port,
+      port: actualListenPort,
       hostname: os.hostname(),
       udpDiscoveryActive,
       udpPort: UDP_PORT,
@@ -506,7 +643,7 @@ export async function startServer(options?: {
     }
 
     if (session.targetId) {
-      forwardToPeer(session.targetId, {
+      void forwardToPeer(session.targetId, {
         type: 'transfer:ready',
         transferId,
         senderId: session.senderId,
@@ -611,6 +748,7 @@ export async function startServer(options?: {
 
   const address = server.address();
   const actualPort = typeof address === 'object' && address ? address.port : port;
+  actualListenPort = actualPort;
 
   return {
     port: actualPort,

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, nativeImage, shell } = require('electron');
 const path = require('path');
 
 process.env.ELECTRON_RUN = '1';
@@ -25,6 +25,8 @@ async function bootServer() {
 async function createWindow() {
   serverHandle = await bootServer();
   const appUrl = `http://127.0.0.1:${serverHandle.port}`;
+  const iconFile = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+  const windowIcon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', iconFile));
 
   mainWindow = new BrowserWindow({
     width: 1120,
@@ -33,7 +35,7 @@ async function createWindow() {
     minHeight: 580,
     title: 'SwiftBeam',
     backgroundColor: '#0A0B0E',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: windowIcon.isEmpty() ? undefined : windowIcon,
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
