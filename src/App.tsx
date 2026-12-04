@@ -309,30 +309,32 @@ export default function App() {
       </aside>
 
       {/* Mobile Compact Header */}
-      <header className="md:hidden sticky top-0 z-30 h-13 px-4 flex items-center justify-between bg-white/90 dark:bg-[#111318]/90 backdrop-blur-md border-b border-slate-200 dark:border-white/[0.07]">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-blue-600 flex items-center justify-center shrink-0">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M3.5 9.5L8 4.5L12.5 9.5M5.5 12L8 9.2L10.5 12"
-                stroke="white"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+      <header className="md:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-[#111318]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/[0.07]">
+        <div className="h-13 px-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="w-6 h-6 rounded-md bg-blue-600 flex items-center justify-center shrink-0">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 9.5L8 4.5L12.5 9.5M5.5 12L8 9.2L10.5 12"
+                  stroke="white"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+            <span className="text-lg font-display font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+              SwiftBeam
+            </span>
           </div>
-          <span className="text-lg font-display font-bold tracking-tight text-slate-900 dark:text-white">
-            SwiftBeam
+          <span className="text-xs font-mono text-slate-500 dark:text-[#8E96A3] truncate max-w-[46vw]">
+            {settings.alias} {settings.code}
           </span>
         </div>
-        <span className="text-xs font-mono text-slate-500 dark:text-[#8E96A3]">
-          {settings.alias} {settings.code}
-        </span>
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 pb-20 md:pb-0 flex flex-col">
+      <main className="flex-1 min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0 flex flex-col">
         {activeTab === 'receive' && (
           <ReceiveView
             settings={settings}
@@ -384,26 +386,28 @@ export default function App() {
       {/* Mobile Bottom Tab Bar (under 15% sticky height cap) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-[#111318]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/[0.07] grid grid-cols-3 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-[#111318]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/[0.07]"
       >
-        {navItems.map((item) => {
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`h-full flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                isActive
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-500 dark:text-[#8E96A3]'
-              }`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+        <div className="h-16 grid grid-cols-3 items-center">
+          {navItems.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`h-full flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                  isActive
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-slate-500 dark:text-[#8E96A3]'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Modals & Drawers */}

@@ -54,7 +54,11 @@ rm -rf release
 echo "[6/6] Packaging Linux AppImage, .deb, and .tar.gz..."
 export CSC_IDENTITY_AUTO_DISCOVERY=false
 export ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES=true
-./node_modules/.bin/electron-builder --config electron-builder.yml --linux -c.electronVersion="$ELECTRON_VER"
+DIST_ARGS=()
+if [ -x "$(pwd)/node_modules/electron/dist/electron" ]; then
+  DIST_ARGS+=("-c.electronDist=$(pwd)/node_modules/electron/dist")
+fi
+./node_modules/.bin/electron-builder --config electron-builder.yml --linux -c.electronVersion="$ELECTRON_VER" "${DIST_ARGS[@]}"
 
 chmod +x release/*.AppImage 2>/dev/null || true
 

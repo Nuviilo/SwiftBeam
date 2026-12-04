@@ -52,7 +52,18 @@ rm -rf release
 echo "[6/6] Cross-compiling Windows .exe (NSIS + Portable)..."
 export CSC_IDENTITY_AUTO_DISCOVERY=false
 export ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES=true
-./node_modules/.bin/electron-builder --config electron-builder.yml --win --x64 -c.electronVersion="$ELECTRON_VER"
+for attempt in 1 2 3; do
+  echo "Packaging attempt ${attempt} of 3..."
+  if ./node_modules/.bin/electron-builder --config electron-builder.yml --win --x64 -c.electronVersion="$ELECTRON_VER"; then
+    break
+  fi
+  if [ "$attempt" -eq 3 ]; then
+    echo "[ERROR] electron-builder failed after 3 attempts."
+    exit 1
+  fi
+  echo "[WARN] Download interrupted, retrying in 3s..."
+  sleep 3
+done
 
 echo
 echo "=================================================="

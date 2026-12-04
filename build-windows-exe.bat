@@ -55,6 +55,12 @@ if not exist "node_modules\electron\package.json" (
     )
 )
 
+REM Ensure local Electron binary exists so electron-builder does not re-download from GitHub
+if not exist "node_modules\electron\dist\electron.exe" (
+    echo Downloading local Electron runtime...
+    call node "node_modules\electron\install.js"
+)
+
 for /f "delims=" %%v in ('node -p "require('./node_modules/electron/package.json').version"') do set ELECTRON_VER=%%v
 if "%ELECTRON_VER%"=="" (
     echo [ERROR] Could not detect installed Electron version.
@@ -86,13 +92,31 @@ if exist "release" rmdir /s /q "release"
 echo [6/6] Packaging Windows .exe installer and portable executable...
 set CSC_IDENTITY_AUTO_DISCOVERY=false
 set ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES=true
-call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win -c.electronVersion=%ELECTRON_VER%
-if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] electron-builder failed to package the .exe.
-    pause
-    exit /b 1
+
+set "DIST_ARG="
+if exist "node_modules\electron\dist\electron.exe" (
+    echo Using pre-installed local Electron runtime from node_modules\electron\dist
+    set DIST_ARG="-c.electronDist=%~dp0node_modules\electron\dist"
 )
 
+set /a ATTEMPT=1
+:BUILD_RETRY
+echo Packaging attempt !ATTEMPT! of 3...
+call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win -c.electronVersion=%ELECTRON_VER% !DIST_ARG!
+if %ERRORLEVEL% EQU 0 goto BUILD_OK
+
+if !ATTEMPT! LSS 3 (
+    set /a ATTEMPT+=1
+    echo [WARN] Packaging hit a network/download interruption. Retrying in 3 seconds...
+    timeout /t 3 /nobreak >nul
+    goto BUILD_RETRY
+)
+
+echo [ERROR] electron-builder failed to package the .exe after 3 attempts.
+pause
+exit /b 1
+
+:BUILD_OK
 echo.
 echo ==================================================
 echo   BUILD SUCCEEDED!
