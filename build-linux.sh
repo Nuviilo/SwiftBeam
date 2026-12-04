@@ -28,10 +28,10 @@ if ! npm install --no-audit --no-fund; then
 fi
 
 echo "[2/6] Ensuring Electron and electron-builder are available..."
-if [ ! -f "node_modules/electron/package.json" ]; then
-  npm install --no-save --legacy-peer-deps --no-audit --no-fund electron electron-builder
+if [ ! -f "node_modules/electron/dist/electron" ]; then
+  npm install --no-save --legacy-peer-deps --no-audit --no-fund electron@35.2.0 electron-builder@^26.0.12
 elif [ ! -f "node_modules/electron-builder/package.json" ]; then
-  npm install --no-save --legacy-peer-deps --no-audit --no-fund electron-builder
+  npm install --no-save --legacy-peer-deps --no-audit --no-fund electron-builder@^26.0.12
 fi
 
 ELECTRON_VER="$(node -p "require('./node_modules/electron/package.json').version")"
