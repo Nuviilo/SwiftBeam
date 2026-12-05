@@ -45,15 +45,16 @@ echo Ensuring esbuild Windows binary is installed...
 call node "node_modules\esbuild\install.js"
 :ESBUILD_OK
 
-echo [2/6] Ensuring Electron and electron-builder are available...
+echo [2/6] Ensuring Electron, electron-builder, and rcedit are available...
 set "NEED_ELECTRON_PKG=0"
 if not exist "node_modules\electron\package.json" set "NEED_ELECTRON_PKG=1"
 if not exist "node_modules\electron-builder\package.json" set "NEED_ELECTRON_PKG=1"
+if not exist "node_modules\rcedit\package.json" set "NEED_ELECTRON_PKG=1"
 if "!NEED_ELECTRON_PKG!"=="0" goto PKG_CHECK_DONE
 
-call npm install --no-save --legacy-peer-deps --no-audit --no-fund --ignore-scripts electron@35.2.0 electron-builder@^26.0.12
+call npm install --no-save --legacy-peer-deps --no-audit --no-fund --ignore-scripts electron@35.2.0 electron-builder@^26.0.12 rcedit
 if errorlevel 1 (
-    echo [ERROR] Failed to install Electron and electron-builder packages.
+    echo [ERROR] Failed to install Electron, electron-builder, and rcedit packages.
     pause
     exit /b 1
 )
@@ -154,35 +155,32 @@ set "CSC_IDENTITY_AUTO_DISCOVERY=false"
 set "ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES=true"
 set "DIST_ARG=-c.electronDist=%~dp0node_modules\electron\dist"
 
-set /a ATTEMPT=1
-:BUILD_RETRY
-echo Packaging attempt !ATTEMPT! of 2...
-call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win -c.electronVersion=!ELECTRON_VER! "!DIST_ARG!"
-if not errorlevel 1 goto BUILD_OK
-
-if !ATTEMPT! GEQ 2 goto TRY_RCEDIT_FALLBACK
-
-set /a ATTEMPT+=1
-echo [WARN] Standard packaging failed. Retrying with mirror in 2 seconds...
-set "ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/"
-timeout /t 2 /nobreak >nul
-goto BUILD_RETRY
-
-:TRY_RCEDIT_FALLBACK
-echo [WARN] Switching to fast rcedit fallback (bypasses winCodeSign symlinks)...
-if exist "release" rmdir /s /q "release"
-if not exist "node_modules\rcedit\bin\rcedit-x64.exe" (
-    call npm install --no-save --no-audit --no-fund --ignore-scripts rcedit
-)
+echo Unpacking app directory...
 call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win dir -c.win.signAndEditExecutable=false -c.electronVersion=!ELECTRON_VER! "!DIST_ARG!"
 if errorlevel 1 goto BUILD_FAIL
 
-if exist "node_modules\rcedit\bin\rcedit-x64.exe" if exist "release\win-unpacked\SwiftBeam.exe" (
-    call "node_modules\rcedit\bin\rcedit-x64.exe" "release\win-unpacked\SwiftBeam.exe" --set-icon "build\icon.ico" --set-version-string ProductName "SwiftBeam" --set-version-string FileDescription "SwiftBeam Wi-Fi File Sharing"
+echo Applying SwiftBeam icon to SwiftBeam.exe...
+set "RCEDIT_EXE="
+if exist "node_modules\rcedit\bin\rcedit-x64.exe" set "RCEDIT_EXE=node_modules\rcedit\bin\rcedit-x64.exe"
+if "!RCEDIT_EXE!"=="" if exist "node_modules\rcedit\bin\rcedit.exe" set "RCEDIT_EXE=node_modules\rcedit\bin\rcedit.exe"
+if not "!RCEDIT_EXE!"=="" (
+    call "!RCEDIT_EXE!" "release\win-unpacked\SwiftBeam.exe" --set-icon "build\icon.ico" --set-version-string ProductName "SwiftBeam" --set-version-string FileDescription "SwiftBeam Wi-Fi File Sharing"
+    if errorlevel 1 echo [WARN] rcedit exited with warning, continuing...
+) else (
+    echo [WARN] rcedit executable not found; window icon will still load from app bundle.
 )
 
-call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win portable --prepackaged "release\win-unpacked" -c.win.signAndEditExecutable=false -c.electronVersion=!ELECTRON_VER! "!DIST_ARG!"
+set /a ATTEMPT=1
+:BUILD_RETRY
+echo Creating Windows .exe packages (attempt !ATTEMPT! of 2)...
+call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win nsis portable --prepackaged "release\win-unpacked" -c.win.signAndEditExecutable=false -c.electronVersion=!ELECTRON_VER! "!DIST_ARG!"
 if not errorlevel 1 goto BUILD_OK
+
+if !ATTEMPT! GEQ 2 goto BUILD_FAIL
+set /a ATTEMPT+=1
+echo [WARN] NSIS download interrupted. Retrying in 2 seconds...
+timeout /t 2 /nobreak >nul
+goto BUILD_RETRY
 
 :BUILD_FAIL
 echo [ERROR] electron-builder failed to package the .exe.
