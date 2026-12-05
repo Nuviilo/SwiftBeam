@@ -156,21 +156,38 @@ set "DIST_ARG=-c.electronDist=%~dp0node_modules\electron\dist"
 
 set /a ATTEMPT=1
 :BUILD_RETRY
-echo Packaging attempt !ATTEMPT! of 3...
+echo Packaging attempt !ATTEMPT! of 2...
 call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win -c.electronVersion=!ELECTRON_VER! "!DIST_ARG!"
 if not errorlevel 1 goto BUILD_OK
 
-if !ATTEMPT! GEQ 3 (
-    echo [ERROR] electron-builder failed to package the .exe after 3 attempts.
-    pause
-    exit /b 1
-)
+if !ATTEMPT! GEQ 2 goto TRY_RCEDIT_FALLBACK
 
 set /a ATTEMPT+=1
-echo [WARN] Packaging interrupted. Switching to mirror and retrying in 3 seconds...
+echo [WARN] Standard packaging failed. Retrying with mirror in 2 seconds...
 set "ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/"
-timeout /t 3 /nobreak >nul
+timeout /t 2 /nobreak >nul
 goto BUILD_RETRY
+
+:TRY_RCEDIT_FALLBACK
+echo [WARN] Switching to fast rcedit fallback (bypasses winCodeSign symlinks)...
+if exist "release" rmdir /s /q "release"
+if not exist "node_modules\rcedit\bin\rcedit-x64.exe" (
+    call npm install --no-save --no-audit --no-fund --ignore-scripts rcedit
+)
+call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win dir -c.win.signAndEditExecutable=false -c.electronVersion=!ELECTRON_VER! "!DIST_ARG!"
+if errorlevel 1 goto BUILD_FAIL
+
+if exist "node_modules\rcedit\bin\rcedit-x64.exe" if exist "release\win-unpacked\SwiftBeam.exe" (
+    call "node_modules\rcedit\bin\rcedit-x64.exe" "release\win-unpacked\SwiftBeam.exe" --set-icon "build\icon.ico" --set-version-string ProductName "SwiftBeam" --set-version-string FileDescription "SwiftBeam Wi-Fi File Sharing"
+)
+
+call "%~dp0node_modules\.bin\electron-builder.cmd" --config electron-builder.yml --win portable --prepackaged "release\win-unpacked" -c.win.signAndEditExecutable=false -c.electronVersion=!ELECTRON_VER! "!DIST_ARG!"
+if not errorlevel 1 goto BUILD_OK
+
+:BUILD_FAIL
+echo [ERROR] electron-builder failed to package the .exe.
+pause
+exit /b 1
 
 :BUILD_OK
 echo.
